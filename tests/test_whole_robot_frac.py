@@ -19,7 +19,7 @@ class _StubModel:
     def __init__(self, box):
         self._box = box
 
-    def __call__(self, frame, conf=0.0, verbose=False):
+    def __call__(self, frame, conf=0.0, verbose=False, device=None):
         det = sv.Detections(
             xyxy=np.array([self._box], np.float32),
             class_id=np.array([1], np.int32),

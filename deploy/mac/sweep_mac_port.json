@@ -1,0 +1,35 @@
+{
+ "_comment": "Mac port accuracy check (docs/mac-port-2026-12.md). base = R1 (5 fps, corner stride 2, full match), the setting behind the published 86% tracked / 75% right. S = SAM 3.1 multiplex on MPS (an MPS job switches to multiplex anyway; set here so the replay config says so). N = no mask tracker, field Kalman tracker only. S runs twice (its a/b spread is the noise band); N once, to fit ~8 h on an M5 Pro (SAM 3.1 is ~70 min per 3-camera match).",
+ "base": {
+  "sam3_track_fps": 5,
+  "corner_track_stride": 2,
+  "auto_period_only": false
+ },
+ "baselines": [
+  "S0a",
+  "S0b"
+ ],
+ "configs": [
+  {
+   "id": "N0a",
+   "knobs": {
+    "tracking_backend": "none"
+   },
+   "why": "no mask tracker, repeat 1"
+  },
+  {
+   "id": "S0a",
+   "knobs": {
+    "sam3_multiplex": true
+   },
+   "why": "SAM 3.1 on MPS, repeat 1"
+  },
+  {
+   "id": "S0b",
+   "knobs": {
+    "sam3_multiplex": true
+   },
+   "why": "SAM 3.1 on MPS, repeat 2"
+  }
+ ]
+}

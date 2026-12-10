@@ -3688,3 +3688,24 @@ def test_late_seed_backfill_overlap_guard_drops_double_counted_mask():
     # Every OTHER backfilled frame (no overlap there) still recovers obj 3.
     for f in (0, 2, 3, 4):
         assert 3 in result[f], f"expected object 3 recovered at frame {f}"
+
+
+@pytest.mark.parametrize("device,dev_type", [("cuda", "cuda"), ("cuda:1", "cuda"),
+                                             ("mps", "mps"), ("cpu", "cpu")])
+def test_maybe_autocast_targets_the_tensors_device_type(monkeypatch, device, dev_type):
+    """MPS tensors need an MPS autocast; CPU autocast around them would leave
+    them fp32 and cast CPU ops to bf16 instead."""
+    torch = pytest.importorskip("torch")
+    import contextlib
+    from web.field import mask_tracker
+
+    seen = []
+
+    def fake_autocast(dev, dtype=None):
+        seen.append((dev, dtype))
+        return contextlib.nullcontext()
+
+    monkeypatch.setattr(torch, "autocast", fake_autocast)
+    with mask_tracker._maybe_autocast(device):
+        pass
+    assert seen == [(dev_type, torch.bfloat16)]

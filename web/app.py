@@ -40,6 +40,7 @@ import asyncio
 import base64
 import cv2
 import datetime
+import functools
 import hashlib
 import io
 import json
@@ -441,11 +442,19 @@ def _infer_det_imgsz(
     return None
 
 
+@functools.lru_cache(maxsize=1)
+def _det_device() -> str:
+    """Device for every Ultralytics call. Ultralytics only picks MPS when asked
+    for it by name, so pass this explicitly (web/device.py)."""
+    from web.device import torch_device
+    return torch_device()
+
+
 def _predict_det(model, frame, *, conf: float, imgsz: Optional[int] = None):
     """Run an Ultralytics YOLO/RT-DETR model, passing ``imgsz`` only when set."""
     if imgsz is not None:
-        return model(frame, conf=conf, imgsz=imgsz, verbose=False)[0]
-    return model(frame, conf=conf, verbose=False)[0]
+        return model(frame, conf=conf, imgsz=imgsz, verbose=False, device=_det_device())[0]
+    return model(frame, conf=conf, verbose=False, device=_det_device())[0]
 
 
 _UNIFIED_DEFAULT = (
@@ -2794,7 +2803,7 @@ class InferenceJob:
                 whole_boxes, ball_boxes = self._detect_whole_robots(
                     frame, with_balls=True, conf_out=conf_out)
         person_res = self.person_model(
-            frame, classes=[0], conf=DET_CONF_THRESHOLD, verbose=False
+            frame, classes=[0], conf=DET_CONF_THRESHOLD, verbose=False, device=_det_device()
         )[0]
         person_dets = sv.Detections.from_ultralytics(person_res)
         person_boxes = [
@@ -2833,7 +2842,7 @@ class InferenceJob:
             if unified_bumpers is not None:
                 robots = [d for d in unified_bumpers if d[2] >= run_conf]
             else:
-                res = self.bumper_model(frame, conf=run_conf, verbose=False)[0]
+                res = self.bumper_model(frame, conf=run_conf, verbose=False, device=_det_device())[0]
                 robots, _balls, _hubs = self.det_schema.split(
                     sv.Detections.from_ultralytics(res)
                 )
@@ -3424,7 +3433,7 @@ class InferenceJob:
 
                 def person_det(view_frame):
                     res = person_m(view_frame, classes=[0],
-                                   conf=DET_CONF_THRESHOLD, verbose=False)[0]
+                                   conf=DET_CONF_THRESHOLD, verbose=False, device=_det_device())[0]
                     d = sv.Detections.from_ultralytics(res)
                     return [tuple(d.xyxy[i]) for i in range(len(d))]
                 return main_det, person_det
@@ -3517,7 +3526,7 @@ class InferenceJob:
             )
             dets = sv.Detections.from_ultralytics(results)
         person_results = self.person_model(
-            frame, classes=[0], conf=DET_CONF_THRESHOLD, verbose=False
+            frame, classes=[0], conf=DET_CONF_THRESHOLD, verbose=False, device=_det_device()
         )[0]
         pdets = sv.Detections.from_ultralytics(person_results)
         person_boxes_all = [tuple(pdets.xyxy[i]) for i in range(len(pdets))]
@@ -3525,7 +3534,7 @@ class InferenceJob:
             robots, _u_wholes, _balls, _hubs = u_schema.split_unified(dets)
         elif self.bumper_model is not None:
             bumper_results = self.bumper_model(
-                frame, conf=DET_CONF_THRESHOLD, verbose=False
+                frame, conf=DET_CONF_THRESHOLD, verbose=False, device=_det_device()
             )[0]
             bumper_dets = sv.Detections.from_ultralytics(bumper_results)
             robots, _balls, _hubs = self.det_schema.split(bumper_dets)
@@ -6975,7 +6984,7 @@ class InferenceJob:
                 with stage("loop.floor_fuel/person_det"):
                     names = list(view_frames.keys())
                     imgs = [view_frames[n] for n in names]
-                    res_list = self.person_model(imgs, classes=[0], conf=0.30, verbose=False)
+                    res_list = self.person_model(imgs, classes=[0], conf=0.30, verbose=False, device=_det_device())
                     pboxes = {}
                     for n, r in zip(names, res_list or ()):
                         pboxes[n] = (
@@ -7960,6 +7969,12 @@ class InferenceJob:
                 reserved = torch_mod.cuda.memory_reserved() / 2**30
                 print(f"  [gpu] job {getattr(self, 'job_id', '?')} end: "
                       f"allocated={alloc:.2f}GiB reserved={reserved:.2f}GiB")
+            elif torch_mod is not None and torch_mod.backends.mps.is_available():
+                torch_mod.mps.empty_cache()
+                alloc = torch_mod.mps.current_allocated_memory() / 2**30
+                driver = torch_mod.mps.driver_allocated_memory() / 2**30
+                print(f"  [gpu] job {getattr(self, 'job_id', '?')} end: "
+                      f"mps allocated={alloc:.2f}GiB driver={driver:.2f}GiB")
         except Exception:
             pass
 
@@ -11165,7 +11180,10 @@ class InferenceJob:
                 else EARLY_OCR_FRAME
             )
 
-            if active_frame_count <= 1 or prompt_source_frame >= self.total_frames:
+            if self.tracking_backend == "none":
+                print("  [tracking] tracking_backend=none: no mask tracker, "
+                      "field Kalman tracker only")
+            elif active_frame_count <= 1 or prompt_source_frame >= self.total_frames:
                 print(
                     f"  [{self.tracker_tag}] Active video is too short ({active_frame_count} frames) "
                     f"for prompt frame {prompt_source_frame}. Disabling {self.tracker_tag}."
@@ -11174,7 +11192,15 @@ class InferenceJob:
                 try:
                     import torch
                     
-                    device = "cuda" if torch.cuda.is_available() else "cpu"
+                    from web.device import torch_device
+                    device = torch_device()
+                    # Base SAM 3 is CUDA-only; on Apple MPS only the SAM 3.1
+                    # multiplex model runs, so use it rather than degrade.
+                    if (device == "mps" and self.tracking_backend == "sam3"
+                            and not self.config.sam3_multiplex):
+                        self.config.sam3_multiplex = True
+                        print("  [SAM3] device=mps: using SAM 3.1 multiplex "
+                              "(base SAM 3 needs CUDA)")
                     # SAM 3.1 weights load only with the sam3_multiplex knob;
                     # production runs the base SAM3 model (tracker_tag).
                     backend_label = (
@@ -12134,7 +12160,7 @@ class InferenceJob:
                                         return []
                                     res = self.person_model(
                                         img, classes=[0], conf=DET_CONF_THRESHOLD,
-                                        verbose=False)[0]
+                                        verbose=False, device=_det_device())[0]
                                     dets = sv.Detections.from_ultralytics(res)
                                     return [tuple(dets.xyxy[i]) for i in range(len(dets))]
 
@@ -12488,7 +12514,7 @@ class InferenceJob:
                     ]
                 elif self.bumper_model is not None:
                     results = self.bumper_model(
-                        early_overhead, conf=DET_CONF_THRESHOLD, verbose=False
+                        early_overhead, conf=DET_CONF_THRESHOLD, verbose=False, device=_det_device()
                     )[0]
                     robots, _balls, _hubs = self.det_schema.split(
                         sv.Detections.from_ultralytics(results)
@@ -12520,7 +12546,7 @@ class InferenceJob:
                     early_overhead,
                     classes=[0],
                     conf=DET_CONF_THRESHOLD,
-                    verbose=False,
+                    verbose=False, device=_det_device(),
                 )[0]
                 early_person_dets = sv.Detections.from_ultralytics(
                     early_person_results
@@ -12755,7 +12781,7 @@ class InferenceJob:
                                         view_frame,
                                         classes=[0],
                                         conf=DET_CONF_THRESHOLD,
-                                        verbose=False,
+                                        verbose=False, device=_det_device(),
                                     )[0]
                                     pdets = sv.Detections.from_ultralytics(person_results)
                                     person_boxes_all = [

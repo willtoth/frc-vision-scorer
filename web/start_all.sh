@@ -15,7 +15,9 @@ cd "$(dirname "$0")/.."
 PROJECT_ROOT="$(pwd)"
 
 export TEAM_READER="${TEAM_READER:-jev}"
-export JEV_URL="${JEV_URL:-http://127.0.0.1:8105/v1/systemone}"
+# ${VAR-default}, not ${VAR:-default}: an explicitly empty JEV_URL must survive
+# so JEV_URL="" really selects hosted Jev (the only reader on macOS, no judge).
+export JEV_URL="${JEV_URL-http://127.0.0.1:8105/v1/systemone}"
 export WINDOW_LABELS_LINEUP_MIN_P="${WINDOW_LABELS_LINEUP_MIN_P:-0.90}"
 export JUDGE_PHASE_EXCLUSIVE="${JUDGE_PHASE_EXCLUSIVE:-1}"
 

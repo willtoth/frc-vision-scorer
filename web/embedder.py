@@ -97,7 +97,7 @@ def thresholds_for(backend_or_model: Optional[str]) -> EmbedThresholds:
 
 
 def resolve_embedder_backend(requested: Optional[str]) -> tuple[str, str]:
-    """(backend actually used, reason). "s4" needs its checkpoint and CUDA;
+    """(backend actually used, reason). "s4" needs its checkpoint and a GPU;
     otherwise it falls back to "dinov3" with a reason the job prints as a
     warning. Unknown names fall back too."""
     req = (requested or "dinov3").lower()
@@ -112,9 +112,10 @@ def resolve_embedder_backend(requested: Optional[str]) -> tuple[str, str]:
     if not s4.DEFAULT_CKPT.exists():
         return "dinov3", f"S4 checkpoint missing ({s4.DEFAULT_CKPT}); using dinov3"
     try:
-        import torch
-        if not torch.cuda.is_available():
-            return "dinov3", "S4 embedder needs CUDA (none available); using dinov3"
+        from web.device import torch_device
+        # MPS gives the same embeddings as CPU (cosine 1.0, scripts/device_parity.py).
+        if torch_device() == "cpu":
+            return "dinov3", "S4 embedder needs a GPU (CUDA or MPS; none available); using dinov3"
     except Exception as e:  # pragma: no cover
         return "dinov3", f"torch unavailable ({e}); using dinov3"
     return "s4", ""
@@ -213,7 +214,8 @@ class RobotEmbedder:
             return False
         try:
             import torch
-            self._device = "cuda" if torch.cuda.is_available() else "cpu"
+            from web.device import torch_device
+            self._device = torch_device()
             if self.model_name.startswith("timm/"):
                 # The official facebook/dinov3-* repos are gated on HF; the
                 # timm/ mirrors are open and load through timm instead.

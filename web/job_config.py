@@ -123,8 +123,11 @@ class Knob:
 
 KNOBS = [
     # --- tracking backend ---
+    # "none": no mask tracker at all, only the field Kalman tracker that a
+    # failed SAM build falls back to -- the explicit SAM-off arm of the Mac
+    # port comparison (docs/mac-port-2026-12.md), not a degraded run.
     Knob("tracking_backend", "TRACKING_BACKEND", str, "sam3",
-         choices=("sam2", "sam3"), section="Tracking backend"),
+         choices=("sam2", "sam3", "none"), section="Tracking backend"),
     Knob("sam2_model_size", "SAM2_MODEL_SIZE", str, "small",
          choices=("tiny", "small", "base_plus", "large"), section="Tracking backend"),
     # Nov 6 2026 interim live-event defaults ("B3"): sam3_track_fps 5,

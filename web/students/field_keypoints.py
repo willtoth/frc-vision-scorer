@@ -180,7 +180,8 @@ class FieldKeypointDetector:
         half: bool = True,
     ):
         self.ckpt_path = Path(ckpt_path)
-        self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        from web.device import torch_device
+        self.device = torch.device(device or torch_device())
         self.half = bool(half and self.device.type == "cuda")
 
         ckpt = torch.load(self.ckpt_path, map_location="cpu", weights_only=False)
@@ -208,7 +209,8 @@ class FieldKeypointDetector:
         x = torch.from_numpy(canvas).to(self.device, non_blocking=True).permute(2, 0, 1).float().div_(255.0).unsqueeze(0)
         x = (x - self._mean) / self._std
 
-        with torch.amp.autocast("cuda", enabled=self.half, dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16):
+        with torch.amp.autocast(self.device.type, enabled=self.half,
+                                dtype=torch.bfloat16 if self.half and torch.cuda.is_bf16_supported() else torch.float16):
             out = self.model(x)
         coords_norm = out["coords_norm"][0].float().cpu().numpy()
         vis_prob = torch.sigmoid(out["vis_logits"][0].float()).cpu().numpy()

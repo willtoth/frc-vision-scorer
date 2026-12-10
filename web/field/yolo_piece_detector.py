@@ -24,6 +24,7 @@ from typing import Mapping, Optional, Sequence
 import cv2
 import numpy as np
 
+from web.device import torch_device
 from web.field.floor_fuel import ViewSpec, perf_tick
 
 
@@ -152,6 +153,7 @@ class YOLOPieceDetector:
             imgsz = rect_imgsz([im.shape[:2] for im in imgs], self.cfg.imgsz)
         results = self._model.predict(
             imgs, imgsz=imgsz, conf=self.cfg.conf, iou=self.cfg.iou, verbose=False,
+            device=torch_device(),
         )
         _t = perf_tick(self.perf, "tracker.piece_yolo_predict", _t)
 

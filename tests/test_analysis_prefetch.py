@@ -275,3 +275,9 @@ def test_app_knob_on_cpu_runs_ocr_prefetch_and_records_stats(monkeypatch):
     assert pf.done and not pf.gpu_active
     assert job.timings["stream.prefetch_frames"] == 0
     assert job._analysis_prefetch is None
+
+
+def test_stream_plan_mps_prefetches_ocr_only():
+    plan = stream_analysis_plan(enabled=True, use_mask_tracker=True, device="mps",
+                                needs_vllm=False, vram_fit=False)
+    assert plan.ocr and not plan.gpu

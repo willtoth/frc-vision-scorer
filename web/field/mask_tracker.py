@@ -1012,8 +1012,11 @@ def _maybe_autocast(device: str):
     """
     try:
         import torch
-        ctx = torch.autocast(device if device.startswith("cuda") else "cpu",
-                             dtype=torch.bfloat16)
+        # Autocast must name the tensors' device type: a CPU autocast around
+        # MPS tensors leaves them fp32 and casts any CPU ops to bf16 instead.
+        dev_type = "cuda" if device.startswith("cuda") else (
+            "mps" if device.startswith("mps") else "cpu")
+        ctx = torch.autocast(dev_type, dtype=torch.bfloat16)
         with ctx:
             yield
     except ImportError:

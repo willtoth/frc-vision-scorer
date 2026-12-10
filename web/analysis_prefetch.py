@@ -72,6 +72,9 @@ def stream_analysis_plan(*, enabled: bool, use_mask_tracker: bool, device: str,
         return plan
     plan.ocr = True
     plan.gpu = True
+    # Not MPS: the prefetch thread's detectors running beside SAM on the main
+    # thread segfaulted in the Metal driver (Dec 9 2026, M5 Pro, torch 2.15);
+    # MPS is not safe to drive from two threads at once.
     if device != "cuda":
         plan.gpu = False
         plan.notes.append(f"device={device} -> OCR prefetch only")

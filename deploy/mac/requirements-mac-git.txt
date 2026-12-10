@@ -1,0 +1,9 @@
+# Installed AFTER requirements-mac.txt with
+#   SAM2_BUILD_CUDA=0 uv pip install --no-deps --no-build-isolation -r requirements-mac-git.txt
+# sam3 is pinned to the head of facebookresearch/sam3 PR #627 ("Run inference on
+# Apple Silicon (MPS) and CPU"), unmerged as of Dec 2026. It is 19 commits past
+# the runpod pin (8e451d5) and runs SAM 3.1 multiplex on MPS; the base SAM 3
+# video predictor still needs CUDA there. Pin the SHA: a PR branch can be
+# force-pushed. Swap back to an upstream commit once the PR merges.
+SAM-2 @ git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4
+sam3 @ git+https://github.com/facebookresearch/sam3.git@c5a0282e37bfeaaa8ca10a5c4bb7b154830352d6

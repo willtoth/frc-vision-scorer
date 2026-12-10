@@ -480,7 +480,7 @@ def test_infer_det_imgsz_and_unified_option_c_routing(monkeypatch):
     main_calls = []
     corner_calls = []
 
-    def _main_model(frame, conf=0.0, verbose=False, imgsz=None):
+    def _main_model(frame, conf=0.0, verbose=False, imgsz=None, device=None):
         main_calls.append((conf, imgsz))
         return [sv.Detections(
             xyxy=np.array([
@@ -491,7 +491,7 @@ def test_infer_det_imgsz_and_unified_option_c_routing(monkeypatch):
             confidence=np.array([0.85, 0.80], np.float32),
         )]
 
-    def _corner_model(frame, conf=0.0, verbose=False, imgsz=None):
+    def _corner_model(frame, conf=0.0, verbose=False, imgsz=None, device=None):
         corner_calls.append((conf, imgsz))
         return [sv.Detections(
             xyxy=np.array([[200, 250, 320, 290]], np.float32),

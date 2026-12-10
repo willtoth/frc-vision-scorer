@@ -100,6 +100,16 @@ SAM3_MULTIPLEX = os.environ.get("SAM3_MULTIPLEX", "0") not in ("0", "false", "Fa
 SAM3_MULTIPLEX_MAX_OBJECTS = 64
 
 
+def _sam3_compute_device() -> str:
+    """Where upstream sam3 puts its model: ``sam3.device_utils.DEVICE`` in the
+    MPS-capable build (deploy/mac), CUDA in older pins that lack that module."""
+    try:
+        from sam3.device_utils import DEVICE
+        return str(DEVICE)
+    except ImportError:
+        return "cuda"
+
+
 def build_on_fresh_thread(fn, *args, **kwargs):
     """Run ``fn(*args, **kwargs)`` on a new short-lived thread and return its
     result (re-raising its exception), so the caller's thread-local torch
@@ -605,9 +615,10 @@ def _make_threaded_loader(orig: Any, workers: int) -> Any:
         ):
             images[n] = img
         if not offload_video_to_cpu:
-            images = images.cuda()
-            img_mean = img_mean.cuda()
-            img_std = img_std.cuda()
+            dev = _sam3_compute_device()
+            images = images.to(dev)
+            img_mean = img_mean.to(dev)
+            img_std = img_std.to(dev)
         images -= img_mean
         images /= img_std
         return images, video_height, video_width
@@ -1243,8 +1254,12 @@ class Sam3FieldTracker(MaskFieldTracker):
         frame_load_workers: int = 0,
         reseed_max_age: int | None = None,
     ) -> None:
-        if device != "cuda":
-            raise RuntimeError("SAM 3 video model currently requires CUDA")
+        # SAM 3.1 multiplex runs on Apple MPS with the sam3 build pinned in
+        # deploy/mac/requirements-mac-git.txt (upstream PR #627); the base
+        # SAM 3 video predictor is still CUDA-only there.
+        if device != "cuda" and not (device == "mps" and multiplex):
+            raise RuntimeError("SAM 3 video model currently requires CUDA "
+                               "(SAM 3.1 multiplex also runs on MPS)")
 
         if predictor is None:
             checkpoint = checkpoint or os.environ.get("SAM3_CHECKPOINT") or None

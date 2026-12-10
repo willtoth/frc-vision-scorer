@@ -1420,8 +1420,9 @@ class LocalMember:
                 os.kill(pid, 9)
             except ProcessLookupError:
                 pass
-        subprocess.run(["setsid", "-f", "bash", m["start_cmd"]], stdin=subprocess.DEVNULL,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        # new session, not `setsid -f`: macOS has no setsid binary
+        subprocess.Popen(["bash", m["start_cmd"]], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         deadline = time.time() + 300
         while time.time() < deadline:
             try:

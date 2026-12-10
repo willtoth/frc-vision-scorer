@@ -77,7 +77,7 @@ def score_batch(model, X, rosters: Sequence, with_read: bool = False):
         mem = model.encode(X)
         lp = model.score_strings(mem, cands).masked_fill(~valid, -1e9)
         reads = model.greedy(mem)[0] if with_read else None
-    return teams, lp.double().cpu().numpy(), reads
+    return teams, lp.cpu().double().numpy(), reads  # MPS has no float64
 
 
 def colour_logprior(teams, rosters, colours, eps: Optional[float]) -> np.ndarray:
@@ -211,7 +211,8 @@ class DigitReader:
         if ckpt is None:
             from web.students.paths import MODELS
             ckpt = MODELS / "s1_digits.pt"
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        from web.device import torch_device
+        self.device = device or torch_device()
         self.model, self.ck = load_ckpt(ckpt, self.device)
         self.half = self.device.startswith("cuda")
         if self.half:

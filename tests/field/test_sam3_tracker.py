@@ -669,6 +669,21 @@ def test_sam3_multiplex_off_uses_base_builder_unchanged(monkeypatch):
     assert calls["video"] == {"checkpoint_path": "ckpt.pt", "compile": True}
 
 
+def test_sam3_mps_allowed_for_multiplex_only(monkeypatch):
+    """Apple MPS runs SAM 3.1 multiplex (deploy/mac sam3 build); the base
+    SAM 3 video predictor still needs CUDA, so it keeps refusing."""
+    calls = _patch_sam3_builders(monkeypatch)
+
+    Sam3FieldTracker(device="mps", multiplex=True)
+    assert calls["multiplex"]["version"] == "sam3.1"
+
+    with pytest.raises(RuntimeError, match="requires CUDA"):
+        Sam3FieldTracker(device="mps", multiplex=False)
+    with pytest.raises(RuntimeError, match="requires CUDA"):
+        Sam3FieldTracker(device="cpu", multiplex=True)
+    assert calls["video"] is None
+
+
 def test_sam3_multiplex_on_uses_multiplex_builder_with_fa3_forced_off(monkeypatch):
     """multiplex=True selects the SAM 3.1 Object Multiplex builder
     (build_sam3_predictor(version="sam3.1", ...)) instead of the base video

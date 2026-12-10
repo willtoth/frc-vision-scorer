@@ -182,11 +182,11 @@ def day(created_at: Optional[str]) -> Optional[str]:
 
 
 # ================================================================ replay selection
-_EXPORT = re.compile(r'^\s*export\s+([A-Z0-9_]+)=["\']?\$\{\1:-([^}]*)\}["\']?\s*$')
+_EXPORT = re.compile(r'^\s*export\s+([A-Z0-9_]+)=["\']?\$\{\1:?-([^}]*)\}["\']?\s*$')
 
 
 def parse_start_exports(text: str) -> dict:
-    """{ENV: default value} from ``export VAR="${VAR:-value}"`` lines."""
+    """{ENV: default value} from ``export VAR="${VAR:-value}"`` (or ``${VAR-value}``) lines."""
     out = {}
     for line in text.splitlines():
         m = _EXPORT.match(line)

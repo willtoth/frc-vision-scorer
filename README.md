@@ -329,6 +329,23 @@ Then fill in:
 
 The app loads `.env` itself; there's no need to export it.
 
+### macOS (Apple Silicon)
+
+Experimental. Models run on the Mac's GPU (MPS): the detectors, digit reader
+and robot embedders give the same results as on the CPU
+(`scripts/device_parity.py`), and the detectors run 4-11x faster than the CPU
+on an M5 Pro. Base SAM 3 needs CUDA, so on a Mac jobs use the SAM 3.1
+multiplex model (request access to
+[`facebook/sam3.1`](https://huggingface.co/facebook/sam3.1)) from an unmerged
+upstream branch, which is slower than a 3090 and newer than the pipeline's
+tested SAM setup. `tracking_backend=none` runs without a mask tracker. Accuracy
+against the hand-tracked matches is in `docs/mac-port-2026-12.md`.
+
+```bash
+deploy/mac/setup.sh          # Homebrew packages, git lfs pull, .venv with MPS torch
+JEV_URL= web/start_all.sh    # hosted Jev reader (no local judge on a Mac)
+```
+
 ## Model Weights
 
 Every model we trained ships in the repo through Git LFS. A clone gets the ones the pipeline loads; older and ablation
